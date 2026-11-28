@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DSBP // Solana Radar Terminal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Chivo+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['"Chivo Mono"', 'monospace'],
+          },
+          colors: {
+            terminal: {
+              base: '#080A0F',
+              panel: '#0E1118',
+              surface: '#141824',
+              hover: '#1B2132',
+              border: '#1F2637',
+              accent: '#10B981',
+              warning: '#F59E0B',
+              danger: '#F43F5E',
+              cyan: '#06B6D4',
+              purple: '#A855F7',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #07090E;
+      color: #E2E8F0;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .mono-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Subtle custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #080A0F;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1F2637;
+      border-radius: 2px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+    @keyframes pulse-subtle {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    .animate-pulse-subtle {
+      animation: pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    .badge-pump {
+      background: rgba(168, 85, 247, 0.12);
+      color: #D8B4FE;
+      border: 1px solid rgba(168, 85, 247, 0.25);
+    }
+    .badge-raydium {
+      background: rgba(6, 182, 212, 0.12);
+      color: #67E8F9;
+      border: 1px solid rgba(6, 182, 212, 0.25);
+    }
+    .badge-gecko {
+      background: rgba(16, 185, 129, 0.12);
+      color: #6EE7B7;
+      border: 1px solid rgba(16, 185, 129, 0.25);
+    }
+    .badge-dex {
+      background: rgba(59, 130, 246, 0.12);
+      color: #93C5FD;
+      border: 1px solid rgba(59, 130, 246, 0.25);
+    }
+    .badge-whale {
+      background: rgba(245, 158, 11, 0.12);
+      color: #FCD34D;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col text-slate-200 antialiased selection:bg-emerald-500 selection:text-black">
+
+  <!-- TOP STATUS BAR (TRADING DESK STYLE) -->
+  <header class="border-b border-terminal-border/80 bg-terminal-panel/95 backdrop-blur sticky top-0 z-50">
+    <div class="px-4 py-2.5 flex items-center justify-between gap-4">
+      
+      <!-- BRAND & STATUS -->
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2">
+          <div class="h-6 w-6 rounded bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-mono text-xs font-bold">
+            ⚡
+          </div>
+          <span class="font-mono font-bold tracking-wider text-sm text-white">DSBP // RADAR</span>
+          <span class="text-[10px] font-mono tracking-widest uppercase px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">PRO v2</span>
+        </div>
+
+        <div class="h-4 w-[1px] bg-terminal-border hidden sm:block"></div>
+
+        <!-- LIVE STREAM INDICATOR -->
+        <div class="hidden sm:flex items-center gap-1.5 font-mono text-[11px] text-slate-400">
+          <span id="wsDot" class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse-subtle"></span>
+          <span id="wsStatus">FEED ONLINE</span>
+        </div>
+      </div>
+
+      <!-- KPI METRICS (COMPACT, TABULAR NUMS) -->
+      <div class="flex items-center gap-2 text-xs font-mono mono-nums">
+        
+        <!-- Filtered Drop -->
+        <div class="px-2.5 py-1 rounded bg-terminal-base border border-terminal-border flex items-center gap-2" title="Koin diabaikan (MCAP < $50k / volume rendah / honeypot)">
+          <span class="text-rose-400 font-sans text-xs">🗑️</span>
+          <div class="flex items-baseline gap-1">
+            <span class="text-[10px] text-slate-500 uppercase">Filtered</span>
+            <span id="statFiltered" class="font-bold text-rose-400">0</span>
+          </div>
+        </div>
+
+        <!-- In Audit -->
+        <div class="px-2.5 py-1 rounded bg-terminal-base border border-terminal-border flex items-center gap-2" title="Koin lolos kriteria awal ($50k-$200k) & sedang diaudit RugCheck">
+          <span class="text-amber-400 font-sans text-xs">🛡️</span>
+          <div class="flex items-baseline gap-1">
+            <span class="text-[10px] text-slate-500 uppercase">Audited</span>
+            <span id="statAudited" class="font-bold text-amber-400">0</span>
+          </div>
+        </div>
+
+        <!-- Safe -->
+        <div class="px-2.5 py-1 rounded bg-terminal-base border border-terminal-border flex items-center gap-2" title="Lolos audit keamanan 100%">
+          <span class="text-emerald-400 font-sans text-xs">✅</span>
+          <div class="flex items-baseline gap-1">
+            <span class="text-[10px] text-slate-500 uppercase">Passed</span>
+            <span id="statSafe" class="font-bold text-emerald-400">0</span>
+          </div>
+        </div>
+
+        <!-- BUY Alerts -->
+        <div class="px-2.5 py-1 rounded bg-emerald-950/40 border border-emerald-500/40 flex items-center gap-2" title="Rekomendasi BUY dari Gemini AI (Skor ≥ 80)">
+          <span class="text-emerald-400 font-sans text-xs">🎯</span>
+          <div class="flex items-baseline gap-1">
+            <span class="text-[10px] text-emerald-400 uppercase font-semibold">BUY Calls</span>
+            <span id="statAlerts" class="font-bold text-emerald-300">0</span>
+          </div>
+        </div>
+
+        <!-- AUDIO & STREAM CONTROLS -->
+        <div class="flex items-center gap-1 border-l border-terminal-border pl-2">
+          <button onclick="toggleAudio()" id="btnAudio" class="p-1.5 rounded hover:bg-terminal-surface text-slate-400 hover:text-white transition" title="Toggle Suara Notifikasi Sinyal BUY">
+            <span id="iconAudio">🔔</span>
+          </button>
+          <button onclick="togglePause()" id="btnPause" class="p-1.5 rounded hover:bg-terminal-surface text-slate-400 hover:text-white transition" title="Jeda/Lanjutkan Stream Live">
+            <span id="iconPause">⏸️</span>
+          </button>
+        </div>
+
+      </div>
+
+    </div>
+  </header>
+
+  <!-- WORKSPACE: DUAL PANE LAYOUT (PRO TERMINAL STYLE) -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+    
+    <!-- LEFT PANE: HIGH CONVICTION SIGNALS & BUY CALLS (42% width) -->
+    <section class="lg:w-[42%] border-r border-terminal-border flex flex-col bg-[#0A0D14]">
+      
+      <!-- PANE HEADER -->
+      <div class="p-3 border-b border-terminal-border bg-terminal-panel/60 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-emerald-400 font-mono font-bold text-xs uppercase tracking-wider">🔥 GEMINI BUY SIGNALS</span>
+          <span id="badgeBuyCount" class="font-mono text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">0</span>
+        </div>
+        <div class="text-[11px] text-slate-500 font-mono">Min Skor AI: ≥80</div>
+      </div>
+
+      <!-- SIGNALS FEED LIST -->
+      <div id="buyContainer" class="flex-1 overflow-y-auto p-3 space-y-3">
+        
+        <!-- EMPTY PLACEHOLDER -->
+        <div id="buyEmpty" class="h-64 flex flex-col items-center justify-center text-center p-6 text-slate-500 border border-dashed border-terminal-border rounded-lg bg-terminal-panel/30">
+          <div class="w-10 h-10 rounded-full bg-slate-900 border border-terminal-border flex items-center justify-center text-slate-400 text-lg mb-2">
+            📡
+          </div>
+          <div class="font-mono font-semibold text-slate-300 text-xs">STANDBY FOR SIGNALS</div>
+          <div class="text-[11px] text-slate-500 mt-1 max-w-xs leading-relaxed">
+            Menunggu koin memenuhi syarat MCAP $50k-$200k, lolos audit keamanan penuh, dan mendapat skor narasi ≥80 dari Gemini AI.
+          </div>
+        </div>
+
+        <div id="buyList" class="space-y-3"></div>
+      </div>
+
+    </section>
+
+    <!-- RIGHT PANE: REAL-TIME AUDIT & RADAR STREAM (58% width) -->
+    <section class="lg:w-[58%] flex flex-col bg-terminal-base">
+      
+      <!-- TABS & SEARCH CONTROLS -->
+      <div class="p-2.5 border-b border-terminal-border bg-terminal-panel flex flex-wrap items-center justify-between gap-2">
+        
+        <!-- TABS -->
+        <div class="flex items-center gap-1 font-mono text-xs">
+          
+          <button onclick="setStreamTab('audit')" id="tabStreamAudit" class="px-3 py-1.5 rounded transition flex items-center gap-2 bg-terminal-surface text-white border border-terminal-border font-semibold">
+            <span>🛡️ Masuk Audit</span>
+            <span id="badgeAuditCount" class="text-[10px] text-slate-400 mono-nums">0</span>
+          </button>
+
+          <button onclick="setStreamTab('filtered')" id="tabStreamFiltered" class="px-3 py-1.5 rounded transition flex items-center gap-2 text-slate-400 hover:text-white hover:bg-terminal-surface/60 font-medium">
+            <span>🗑️ Tersaring Keluar</span>
+            <span id="badgeFilteredCount" class="text-[10px] text-slate-500 mono-nums">0</span>
+          </button>
+
+          <button onclick="setStreamTab('whale')" id="tabStreamWhale" class="px-3 py-1.5 rounded transition flex items-center gap-2 text-slate-400 hover:text-white hover:bg-terminal-surface/60 font-medium">
+            <span>🐳 Whale Feeds</span>
+            <span id="badgeWhaleCount" class="text-[10px] text-slate-500 mono-nums">0</span>
+          </button>
+
+        </div>
+
+        <!-- SEARCH INPUT -->
+        <div class="relative w-48 sm:w-60">
+          <input type="text" id="streamSearch" oninput="applyStreamSearch()" placeholder="Filter koin / mint..." class="w-full bg-terminal-base border border-terminal-border rounded px-2.5 py-1 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500 font-mono">
+        </div>
+
+      </div>
+
+      <!-- STREAM FEED CONTENT -->
+      <div class="flex-1 overflow-y-auto p-3">
+        
+        <!-- STREAM: MASUK AUDIT ($50k-$200k) -->
+        <div id="paneStreamAudit" class="space-y-2">
+          <div id="auditEmpty" class="py-16 text-center text-slate-500 font-mono text-xs border border-dashed border-terminal-border rounded-lg bg-terminal-panel/20">
+            ⏳ Belum ada koin $50k-$200k yang masuk ke audit...
+          </div>
+          <div id="auditList" class="space-y-2"></div>
+        </div>
+
+        <!-- STREAM: TERSARING KELUAR -->
+        <div id="paneStreamFiltered" class="hidden space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] text-slate-500 font-mono pb-1 border-b border-terminal-border/50">
+            <span>Live Stream Koin yang Ditolak Pre-Filter</span>
+            <button onclick="clearFilteredList()" class="text-cyan-400 hover:underline">Clear Feed</button>
+          </div>
+          <div id="filteredEmpty" class="py-16 text-center text-slate-500 font-mono text-xs border border-dashed border-terminal-border rounded-lg bg-terminal-panel/20">
+            🧹 Koin yang tersaring keluar akan mengalir di sini...
+          </div>
+          <div id="filteredList" class="space-y-1.5"></div>
+        </div>
+
+        <!-- STREAM: WHALE TRACKER -->
+        <div id="paneStreamWhale" class="hidden space-y-2">
+          <div class="text-[11px] text-slate-400 font-mono bg-terminal-panel p-2.5 rounded border border-terminal-border">
+            🐳 Memantau 10 wallet whale terdaftar dari Solscan & GMGN Top PnL secara real-time via Solana WebSocket.
+          </div>
+          <div id="whaleEmpty" class="py-16 text-center text-slate-500 font-mono text-xs border border-dashed border-terminal-border rounded-lg bg-terminal-panel/20">
+            Menunggu sinyal transaksi swap dari wallet paus...
+          </div>
+          <div id="whaleList" class="space-y-2"></div>
+        </div>
+
+      </div>
+
+    </section>
+
+  </div>
+
+  <!-- TOAST NOTIFICATION FOR COPY -->
+  <div id="toast" class="fixed bottom-4 right-4 bg-emerald-950 border border-emerald-500/50 text-emerald-300 font-mono text-xs px-3 py-2 rounded shadow-xl transition-opacity duration-300 opacity-0 pointer-events-none z-50">
+    Copied to clipboard!
+  </div>
+
+  <!-- APPLICATION LOGIC -->
+  <script>
+    let currentStreamTab = 'audit';
+    let isPaused = false;
+    let audioEnabled = true;
+
+    let dataBuy = [];
+    let dataAudit = [];
+    let dataFiltered = [];
+    let dataWhale = [];
+
+    // Web Audio Synthesizer for BUY Alert (Zero dependencies)
+    function playBuyChime() {
+      if (!audioEnabled) return;
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
+        osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.1); // A5
+        osc.frequency.exponentialRampToValueAtTime(1174.66, audioCtx.currentTime + 0.2); // D6
+
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.45);
+      } catch (e) {
+        // AudioContext may be restricted by browser policy until user gesture
+      }
+    }
+
+    function toggleAudio() {
+      audioEnabled = !audioEnabled;
+      document.getElementById('iconAudio').innerText = audioEnabled ? '🔔' : '🔕';
+      document.getElementById('btnAudio').classList.toggle('text-emerald-400', audioEnabled);
+    }
+
+    function togglePause() {
+      isPaused = !isPaused;
+      document.getElementById('iconPause').innerText = isPaused ? '▶️' : '⏸️';
+      document.getElementById('wsStatus').innerText = isPaused ? 'FEED PAUSED' : 'FEED ONLINE';
+      document.getElementById('wsDot').className = isPaused ? 'h-2 w-2 rounded-full bg-amber-500' : 'h-2 w-2 rounded-full bg-emerald-500 animate-pulse-subtle';
+    }
+
+    function copyToClipboard(text, label) {
+      navigator.clipboard.writeText(text).then(() => {
+        const toast = document.getElementById('toast');
+        toast.innerText = `✓ Copied ${label || 'CA'}: ${text.slice(0, 6)}...${text.slice(-4)}`;
+        toast.classList.remove('opacity-0');
+        setTimeout(() => toast.classList.add('opacity-0'), 2000);
+      });
+    }
+
+    function formatUsd(num) {
+      if (!num || isNaN(num) || num <= 0) return '$0';
+      if (num >= 1000000) return '$' + (num / 1000000).toFixed(2) + 'M';
+      if (num >= 1000) return '$' + (num / 1000).toFixed(1) + 'k';
+      return '$' + Math.round(num).toLocaleString('id-ID');
+    }
+
+    function formatTime(timestamp) {
+      const d = timestamp ? new Date(timestamp) : new Date();
+      return d.toLocaleTimeString('id-ID', { hour12: false });
+    }
+
+    function getSourceBadge(source) {
+      source = (source || '').toLowerCase();
+      switch (source) {
+        case 'pumpfun':
+          return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold badge-pump">PUMP.FUN</span>';
+        case 'raydium':
+          return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold badge-raydium">RAYDIUM</span>';
+        case 'geckoterminal':
+          return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold badge-gecko">GECKO</span>';
+        case 'dexscreener':
+          return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold badge-dex">DEXSCREENER</span>';
+        case 'smartmoney':
+          return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold badge-whale">🐳 SMART MONEY</span>';
+        default:
+          return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-terminal-surface text-slate-400">${source.toUpperCase()}</span>`;
+      }
+    }
+
+    // TAB STREAM SWITCHING
+    function setStreamTab(tab) {
+      currentStreamTab = tab;
+      
+      const tabAudit = document.getElementById('tabStreamAudit');
+      const tabFiltered = document.getElementById('tabStreamFiltered');
+      const tabWhale = document.getElementById('tabStreamWhale');
+
+      const paneAudit = document.getElementById('paneStreamAudit');
+      const paneFiltered = document.getElementById('paneStreamFiltered');
+      const paneWhale = document.getElementById('paneStreamWhale');
+
+      // Reset styles
+      [tabAudit, tabFiltered, tabWhale].forEach(t => {
+        t.className = 'px-3 py-1.5 rounded transition flex items-center gap-2 text-slate-400 hover:text-white hover:bg-terminal-surface/60 font-medium';
+      });
+      [paneAudit, paneFiltered, paneWhale].forEach(p => p.classList.add('hidden'));
+
+      if (tab === 'audit') {
+        tabAudit.className = 'px-3 py-1.5 rounded transition flex items-center gap-2 bg-terminal-surface text-white border border-terminal-border font-semibold';
+        paneAudit.classList.remove('hidden');
+      } else if (tab === 'filtered') {
+        tabFiltered.className = 'px-3 py-1.5 rounded transition flex items-center gap-2 bg-terminal-surface text-white border border-terminal-border font-semibold';
+        paneFiltered.classList.remove('hidden');
+      } else if (tab === 'whale') {
+        tabWhale.className = 'px-3 py-1.5 rounded transition flex items-center gap-2 bg-terminal-surface text-white border border-terminal-border font-semibold';
+        paneWhale.classList.remove('hidden');
+      }
+
+      applyStreamSearch();
+    }
+
+    // RENDER HERO BUY CARD
+    function renderBuyCard(alert) {
+      const { token, security, ai, timestamp } = alert;
+      const dexUrl = `https://dexscreener.com/solana/${token.mint}`;
+      const rugUrl = `https://rugcheck.xyz/tokens/${token.mint}`;
+      const trojanUrl = `https://t.me/solana_trojanbot?start=r-gemini-${token.mint}`;
+      const photonUrl = `https://photon-sol.tinyastro.io/en/lp/${token.mint}`;
+
+      const whaleNotice = token.whaleInfo
+        ? `<div class="p-2 rounded bg-amber-950/30 border border-amber-500/30 text-amber-300 text-[11px] font-mono flex items-center justify-between">
+             <span>🐳 WHALE INSIDER: <b>${token.whaleInfo.name}</b> (Win: ${token.whaleInfo.winRate})</span>
+             <span class="text-amber-400">~${token.whaleInfo.amountSol} SOL</span>
+           </div>`
+        : '';
+
+      return `
+        <div class="rounded-lg bg-terminal-panel border border-emerald-500/40 hover:border-emerald-500 transition p-3.5 space-y-3 relative overflow-hidden shadow-lg shadow-emerald-950/20">
+          
+          <!-- TOP ROW: IDENTITY & SCORE -->
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                ${getSourceBadge(token.source)}
+                <span class="font-bold text-white text-sm tracking-wide">${token.name}</span>
+                <span class="font-mono font-bold text-emerald-400 text-xs">$${token.symbol}</span>
+                <span class="text-[10px] text-slate-500 font-mono">${formatTime(timestamp)}</span>
+              </div>
+              
+              <!-- CA COPY ROW -->
+              <div class="flex items-center gap-1.5 mt-1">
+                <button onclick="copyToClipboard('${token.mint}', '$${token.symbol}')" class="font-mono text-[11px] text-slate-400 hover:text-cyan-400 flex items-center gap-1 transition group">
+                  <span>${token.mint.slice(0, 8)}...${token.mint.slice(-6)}</span>
+                  <span class="text-[10px] opacity-60 group-hover:opacity-100">📋</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- AI SCORE BADGE -->
+            <div class="text-right flex flex-col items-end">
+              <div class="px-2.5 py-1 rounded bg-emerald-500/10 border border-emerald-500/30 flex items-baseline gap-1">
+                <span class="text-[10px] font-mono text-emerald-400 uppercase font-semibold">Score</span>
+                <span class="font-mono font-extrabold text-lg text-emerald-300 leading-none">${ai.score}</span>
+              </div>
+              <span class="text-[10px] text-emerald-400/80 font-mono mt-0.5">${ai.recommendation} • ${ai.memePotential} Pot.</span>
+            </div>
+          </div>
+
+          <!-- METRICS GRID -->
+          <div class="grid grid-cols-4 gap-1.5 text-center font-mono text-[11px] bg-terminal-base/80 p-2 rounded border border-terminal-border/60">
+            <div>
+              <div class="text-[9px] text-slate-500 uppercase">Market Cap</div>
+              <div class="font-bold text-amber-300">${formatUsd(token.marketCapUsd)}</div>
+            </div>
+            <div>
+              <div class="text-[9px] text-slate-500 uppercase">Liquidity</div>
+              <div class="font-bold text-cyan-300">${formatUsd(token.liquidityUsd)}</div>
+            </div>
+            <div>
+              <div class="text-[9px] text-slate-500 uppercase">Top 10</div>
+              <div class="font-bold ${security.top10HoldersPercent <= 20 ? 'text-emerald-400' : 'text-amber-400'}">${security.top10HoldersPercent.toFixed(1)}%</div>
+            </div>
+            <div>
+              <div class="text-[9px] text-slate-500 uppercase">Dev Held</div>
+              <div class="font-bold ${security.devHoldingPercent <= 5 ? 'text-emerald-400' : 'text-rose-400'}">${security.devHoldingPercent.toFixed(1)}%</div>
+            </div>
+          </div>
+
+          <!-- WHALE NOTICE IF PRESENT -->
+          ${whaleNotice}
+
+          <!-- AI NARRATIVE INSIGHT -->
+          <div class="p-2.5 rounded bg-terminal-surface/60 border border-terminal-border/70 text-xs text-slate-300 space-y-1">
+            <div class="text-[10px] font-mono text-indigo-400 font-semibold uppercase tracking-wider flex items-center gap-1">
+              <span>🤖 AI NARRATIVE VERDICT</span>
+            </div>
+            <div class="italic text-[11px] text-slate-200 leading-relaxed">
+              "${ai.narrativeInsight || ai.summary}"
+            </div>
+            <div class="text-[10px] font-mono text-emerald-400/90 pt-0.5">
+              💡 Saran Aksi: ${ai.suggestedAction || 'Amati volume & support.'}
+            </div>
+          </div>
+
+          <!-- ACTION BUTTONS (PRO DEGEN FAST BUY) -->
+          <div class="grid grid-cols-4 gap-1.5 font-mono text-xs pt-0.5">
+            <a href="${trojanUrl}" target="_blank" class="py-1.5 px-2 rounded bg-emerald-600 hover:bg-emerald-500 text-black font-bold text-center transition flex items-center justify-center gap-1">
+              <span>⚡</span><span>Trojan</span>
+            </a>
+            <a href="${photonUrl}" target="_blank" class="py-1.5 px-2 rounded bg-terminal-surface hover:bg-terminal-hover border border-terminal-border text-slate-200 text-center transition">
+              Photon
+            </a>
+            <a href="${dexUrl}" target="_blank" class="py-1.5 px-2 rounded bg-terminal-surface hover:bg-terminal-hover border border-terminal-border text-cyan-300 text-center transition">
+              DexScr
+            </a>
+            <a href="${rugUrl}" target="_blank" class="py-1.5 px-2 rounded bg-terminal-surface hover:bg-terminal-hover border border-terminal-border text-slate-400 text-center transition">
+              RugCheck
+            </a>
+          </div>
+
+        </div>
+      `;
+    }
+
+    // RENDER AUDIT ROW
+    function renderAuditRow(item) {
+      const { token, security, status, timestamp } = item;
+      const dexUrl = `https://dexscreener.com/solana/${token.mint}`;
+      const rugUrl = `https://rugcheck.xyz/tokens/${token.mint}`;
+      const isPassed = status === 'PASSED';
+
+      const risksText = security.risks && security.risks.length > 0
+        ? `<div class="text-[10px] font-mono text-rose-400/90 mt-1 truncate max-w-lg">Risiko: ${security.risks.join(' | ')}</div>`
+        : '';
+
+      return `
+        <div class="p-3 rounded-lg bg-terminal-panel border border-terminal-border hover:border-slate-700 transition flex flex-col gap-2">
+          
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-slate-500 text-[11px]">${formatTime(timestamp)}</span>
+              ${getSourceBadge(token.source)}
+              <span class="font-bold text-white text-xs">${token.name}</span>
+              <span class="font-mono font-bold text-cyan-400 text-xs">$${token.symbol}</span>
+              <button onclick="copyToClipboard('${token.mint}', '$${token.symbol}')" class="font-mono text-[10px] text-slate-500 hover:text-white transition">
+                ${token.mint.slice(0, 6)}...${token.mint.slice(-4)} 📋
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs font-bold ${isPassed ? 'text-emerald-400' : 'text-rose-400'}">
+                ${isPassed ? '✅ LOLOS AUDIT' : '❌ RISIKO TINGGI'}
+              </span>
+              <span class="font-mono text-[11px] text-slate-400">(${security.score}/100)</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 text-xs font-mono bg-terminal-base/60 p-2 rounded border border-terminal-border/50">
+            <div>
+              <span class="text-[10px] text-slate-500">Market Cap:</span>
+              <span class="font-bold text-amber-300 ml-1">${formatUsd(token.marketCapUsd)}</span>
+            </div>
+            <div>
+              <span class="text-[10px] text-slate-500">Mint/Freeze:</span>
+              <span class="ml-1 ${security.mintAuthorityRevoked && security.freezeAuthorityRevoked ? 'text-emerald-400' : 'text-rose-400'} font-semibold">
+                ${security.mintAuthorityRevoked && security.freezeAuthorityRevoked ? 'Revoked' : 'Active (Bahaya)'}
+              </span>
+            </div>
+            <div>
+              <span class="text-[10px] text-slate-500">LP Status:</span>
+              <span class="ml-1 ${security.lpBurned ? 'text-emerald-400' : 'text-rose-400'} font-semibold">
+                ${security.lpBurned ? 'Locked/Burned' : 'Unverified'}
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <a href="${dexUrl}" target="_blank" class="px-2 py-0.5 rounded bg-terminal-surface hover:bg-slate-700 text-cyan-400 text-[10px]">DexScr ↗</a>
+              <a href="${rugUrl}" target="_blank" class="px-2 py-0.5 rounded bg-terminal-surface hover:bg-slate-700 text-slate-300 text-[10px]">RugCheck ↗</a>
+            </div>
+          </div>
+
+          ${risksText}
+
+        </div>
+      `;
+    }
+
+    // RENDER FILTERED ROW (COMPACT HIGH DENSITY STREAM)
+    function renderFilteredRow(item) {
+      const { name, symbol, mint, source, marketCapUsd, reason, timestamp } = item;
+      return `
+        <div class="px-3 py-1.5 rounded bg-terminal-panel/80 border border-terminal-border/50 hover:border-terminal-border flex items-center justify-between gap-2 text-xs font-mono transition">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-slate-600 text-[10px]">${formatTime(timestamp)}</span>
+            ${getSourceBadge(source)}
+            <span class="font-bold text-slate-300 truncate max-w-[120px]">${name}</span>
+            <span class="text-slate-400 text-[11px]">$${symbol}</span>
+            <button onclick="copyToClipboard('${mint}', '$${symbol}')" class="text-slate-600 hover:text-slate-300 text-[10px] truncate max-w-[90px]" title="${mint}">
+              ${mint.slice(0, 4)}...${mint.slice(-3)}
+            </button>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <span class="font-semibold text-amber-400/80 text-[11px]">${formatUsd(marketCapUsd)}</span>
+            <span class="px-1.5 py-0.5 rounded bg-rose-950/30 text-rose-400 text-[10px] border border-rose-900/40 truncate max-w-[220px]" title="${reason}">
+              ${reason}
+            </span>
+          </div>
+        </div>
+      `;
+    }
+
+    // RENDER WHALE ROW
+    function renderWhaleRow(item) {
+      const { token, timestamp } = item;
+      const whale = token.whaleInfo;
+      if (!whale) return '';
+
+      return `
+        <div class="p-3 rounded-lg bg-terminal-panel border border-amber-500/30 flex items-center justify-between gap-3 font-mono text-xs">
+          <div class="flex items-center gap-2.5">
+            <span class="text-slate-500 text-[10px]">${formatTime(timestamp)}</span>
+            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40 text-[10px]">WHALE BUY</span>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-white text-xs">${whale.name}</span>
+                <span class="text-amber-400 text-[11px]">(Win Rate: ${whale.winRate})</span>
+              </div>
+              <div class="text-[10px] text-slate-500">Membeli: <b>${token.name}</b> ($${token.symbol})</div>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="font-bold text-amber-400 text-sm">~${whale.amountSol} SOL</div>
+            <div class="text-[10px] text-slate-500">${whale.source}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function applyStreamSearch() {
+      const query = (document.getElementById('streamSearch').value || '').toLowerCase();
+
+      if (currentStreamTab === 'audit') {
+        const filtered = dataAudit.filter(d => (d.token.name + d.token.symbol + d.token.mint).toLowerCase().includes(query));
+        document.getElementById('auditEmpty').style.display = filtered.length === 0 ? 'block' : 'none';
+        document.getElementById('auditList').innerHTML = filtered.map(renderAuditRow).join('');
+      } else if (currentStreamTab === 'filtered') {
+        const filtered = dataFiltered.filter(d => (d.name + d.symbol + d.mint + d.reason).toLowerCase().includes(query));
+        document.getElementById('filteredEmpty').style.display = filtered.length === 0 ? 'block' : 'none';
+        document.getElementById('filteredList').innerHTML = filtered.map(renderFilteredRow).join('');
+      } else if (currentStreamTab === 'whale') {
+        const filtered = dataWhale.filter(d => (d.token.name + d.token.symbol + (d.token.whaleInfo?.name || '')).toLowerCase().includes(query));
+        document.getElementById('whaleEmpty').style.display = filtered.length === 0 ? 'block' : 'none';
+        document.getElementById('whaleList').innerHTML = filtered.map(renderWhaleRow).join('');
+      }
+    }
+
+    function applyBuySearch() {
+      document.getElementById('buyEmpty').style.display = dataBuy.length === 0 ? 'block' : 'none';
+      document.getElementById('buyList').innerHTML = dataBuy.map(renderBuyCard).join('');
+      document.getElementById('badgeBuyCount').innerText = dataBuy.length;
+    }
+
+    function updateBadges() {
+      document.getElementById('badgeAuditCount').innerText = dataAudit.length;
+      document.getElementById('badgeFilteredCount').innerText = dataFiltered.length;
+      document.getElementById('badgeWhaleCount').innerText = dataWhale.length;
+    }
+
+    function updateStats(stats) {
+      if (!stats) return;
+      document.getElementById('statFiltered').innerText = (stats.filtered || 0).toLocaleString();
+      document.getElementById('statAudited').innerText = (stats.audited || 0).toLocaleString();
+      document.getElementById('statSafe').innerText = (stats.passedSecurity || 0).toLocaleString();
+      document.getElementById('statAlerts').innerText = (stats.alerts || 0).toLocaleString();
+    }
+
+    function clearFilteredList() {
+      dataFiltered = [];
+      updateBadges();
+      applyStreamSearch();
+    }
+
+    // WEBSOCKET CLIENT
+    function connectWs() {
+      const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+      const ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        document.getElementById('wsDot').className = 'h-2 w-2 rounded-full bg-emerald-500 animate-pulse-subtle';
+        document.getElementById('wsStatus').innerText = 'FEED ONLINE';
+      };
+
+      ws.onmessage = (event) => {
+        if (isPaused) return;
+
+        try {
+          const msg = JSON.parse(event.data);
+          
+          if (msg.type === 'INIT') {
+            updateStats(msg.stats);
+            dataBuy = msg.alerts || [];
+            dataAudit = msg.audited || [];
+            dataFiltered = msg.filtered || [];
+            dataWhale = (msg.audited || []).filter(a => a.token?.whaleInfo);
+            
+            updateBadges();
+            applyBuySearch();
+            applyStreamSearch();
+          } else if (msg.type === 'COIN_FILTERED') {
+            updateStats(msg.stats);
+            dataFiltered.unshift(msg.coin);
+            if (dataFiltered.length > 300) dataFiltered.pop();
+            updateBadges();
+            if (currentStreamTab === 'filtered') applyStreamSearch();
+          } else if (msg.type === 'COIN_AUDITED') {
+            updateStats(msg.stats);
+            dataAudit.unshift(msg.audit);
+            if (dataAudit.length > 150) dataAudit.pop();
+
+            if (msg.audit.token?.whaleInfo) {
+              dataWhale.unshift(msg.audit);
+              if (dataWhale.length > 50) dataWhale.pop();
+            }
+
+            updateBadges();
+            if (currentStreamTab === 'audit' || currentStreamTab === 'whale') applyStreamSearch();
+          } else if (msg.type === 'BUY_ALERT') {
+            updateStats(msg.stats);
+            dataBuy.unshift(msg.alert);
+            if (dataBuy.length > 50) dataBuy.pop();
+            applyBuySearch();
+            playBuyChime(); // Audio sound alert
+          }
+        } catch (e) {
+          console.error('Error parse WebSocket data:', e);
+        }
+      };
+
+      ws.onclose = () => {
+        document.getElementById('wsDot').className = 'h-2 w-2 rounded-full bg-rose-500';
+        document.getElementById('wsStatus').innerText = 'RECONNECTING...';
+        setTimeout(connectWs, 3000);
+      };
+    }
+
+    connectWs();
+  </script>
+</body>
+</html>
